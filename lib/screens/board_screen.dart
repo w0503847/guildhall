@@ -6,6 +6,7 @@ import '../providers/post_provider.dart';
 import '../providers/roster_provider.dart';
 import '../widgets/post_card.dart';
 import 'post_detail_screen.dart';
+import 'post_form_screen.dart';
 
 /// Tab 1: upcoming dungeon runs, soonest first.
 class BoardScreen extends StatelessWidget {
@@ -13,14 +14,26 @@ class BoardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final posts = context.watch<PostProvider>().upcoming;
+    final postProvider = context.watch<PostProvider>();
+    final posts = postProvider.upcoming;
     final dungeons = context.watch<DungeonProvider>();
     final roster = context.watch<RosterProvider>();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Dungeon Board')),
-      // Week 3: FloatingActionButton here opens the new Post Form.
-      body: posts.isEmpty
+      floatingActionButton: FloatingActionButton.extended(
+        // Each tab's FAB needs its own hero tag: both tabs stay alive in
+        // the IndexedStack, and duplicate tags break page transitions.
+        heroTag: 'board-fab',
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const PostFormScreen()),
+        ),
+        icon: const Icon(Icons.add),
+        label: const Text('New run'),
+      ),
+      body: postProvider.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : posts.isEmpty
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(32),
@@ -31,7 +44,8 @@ class BoardScreen extends StatelessWidget {
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.all(8),
+              // Bottom padding so the FAB never covers the last card.
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
               itemCount: posts.length,
               itemBuilder: (context, i) {
                 final post = posts[i];

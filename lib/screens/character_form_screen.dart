@@ -27,8 +27,14 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
   late Set<Role> _roles;
   late bool _isMain;
 
-  /// 2–12 letters, accented letters allowed (like in-game names).
-  static final _namePattern = RegExp(r'^\p{L}{2,12}$', unicode: true);
+  /// First and last name, each 2–12 letters (accents allowed), as
+  /// WoW: Forever character names require.
+  static final _namePattern =
+      RegExp(r'^\p{L}{2,12} \p{L}{2,12}$', unicode: true);
+
+  /// Trims and collapses repeated spaces: "  Kazzik   Gearspark " -> "Kazzik Gearspark".
+  static String _cleanName(String raw) =>
+      raw.trim().replaceAll(RegExp(r'\s+'), ' ');
 
   bool get _isEditing => widget.existing != null;
 
@@ -53,10 +59,10 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
   }
 
   String? _validateName(String? value) {
-    final name = value?.trim() ?? '';
+    final name = _cleanName(value ?? '');
     if (name.isEmpty) return 'Name is required';
     if (!_namePattern.hasMatch(name)) {
-      return 'Use 2–12 letters, with no spaces or numbers';
+      return 'Enter a first and last name, each 2–12 letters';
     }
     final taken = context
         .read<RosterProvider>()
@@ -74,11 +80,13 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
     return null;
   }
 
-  /// "kAZZik" -> "Kazzik", matching how the game capitalises names.
-  String _formatName(String raw) {
-    final name = raw.trim().toLowerCase();
-    return name[0].toUpperCase() + name.substring(1);
-  }
+  /// "kAZZik gEARspark" -> "Kazzik Gearspark", matching how the game
+  /// capitalises names.
+  String _formatName(String raw) => _cleanName(raw)
+      .split(' ')
+      .map((part) =>
+          part[0].toUpperCase() + part.substring(1).toLowerCase())
+      .join(' ');
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
@@ -122,109 +130,115 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
-            child: ListView(
+            // A Column (not a ListView) keeps every field built, so
+            // validate() checks all of them even when scrolled off screen.
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              children: [
-                TextFormField(
-                  controller: _nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Character name',
-                    border: OutlineInputBorder(),
-                  ),
-                  textCapitalization: TextCapitalization.words,
-                  validator: _validateName,
-                ),
-                gap,
-                TextFormField(
-                  controller: _levelController,
-                  decoration: const InputDecoration(
-                    labelText: 'Level (1–60)',
-                    border: OutlineInputBorder(),
-                  ),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  validator: _validateLevel,
-                ),
-                gap,
-                DropdownButtonFormField<WowClass>(
-                  initialValue: _wowClass,
-                  decoration: const InputDecoration(
-                    labelText: 'Class',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final c in WowClass.values)
-                      DropdownMenuItem(value: c, child: Text(c.label)),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _wowClass = value;
-                      // Drop roles the new class can't play.
-                      _roles.removeWhere(
-                          (r) => !value.possibleRoles.contains(r));
-                    });
-                  },
-                ),
-                gap,
-                DropdownButtonFormField<Race>(
-                  initialValue: _race,
-                  decoration: const InputDecoration(
-                    labelText: 'Race',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final r in Race.values)
-                      DropdownMenuItem(value: r, child: Text(r.label)),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _race = value);
-                  },
-                ),
-                gap,
-                // A custom FormField so "pick at least one role" shows an
-                // error just like the text fields do.
-                FormField<Set<Role>>(
-                  validator: (_) =>
-                      _roles.isEmpty ? 'Pick at least one role' : null,
-                  builder: (field) => InputDecorator(
-                    decoration: InputDecoration(
-                      labelText: 'Roles',
-                      errorText: field.errorText,
-                      border: const OutlineInputBorder(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Character name',
+                      hintText: 'First and last, e.g. Kazzik Gearspark',
+                      border: OutlineInputBorder(),
                     ),
-                    child: Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final role in Role.values)
-                          if (_wowClass.possibleRoles.contains(role))
-                            FilterChip(
-                              label: Text(role.label),
-                              selected: _roles.contains(role),
-                              onSelected: (selected) {
-                                setState(() => selected
-                                    ? _roles.add(role)
-                                    : _roles.remove(role));
-                                field.didChange(_roles);
-                              },
-                            ),
-                      ],
+                    textCapitalization: TextCapitalization.words,
+                    validator: _validateName,
+                  ),
+                  gap,
+                  TextFormField(
+                    controller: _levelController,
+                    decoration: const InputDecoration(
+                      labelText: 'Level (1–60)',
+                      border: OutlineInputBorder(),
+                    ),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    validator: _validateLevel,
+                  ),
+                  gap,
+                  DropdownButtonFormField<WowClass>(
+                    initialValue: _wowClass,
+                    decoration: const InputDecoration(
+                      labelText: 'Class',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final c in WowClass.values)
+                        DropdownMenuItem(value: c, child: Text(c.label)),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _wowClass = value;
+                        // Drop roles the new class can't play.
+                        _roles.removeWhere(
+                            (r) => !value.possibleRoles.contains(r));
+                      });
+                    },
+                  ),
+                  gap,
+                  DropdownButtonFormField<Race>(
+                    initialValue: _race,
+                    decoration: const InputDecoration(
+                      labelText: 'Race',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final r in Race.values)
+                        DropdownMenuItem(value: r, child: Text(r.label)),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _race = value);
+                    },
+                  ),
+                  gap,
+                  // A custom FormField so "pick at least one role" shows an
+                  // error just like the text fields do.
+                  FormField<Set<Role>>(
+                    validator: (_) =>
+                        _roles.isEmpty ? 'Pick at least one role' : null,
+                    builder: (field) => InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: 'Roles',
+                        errorText: field.errorText,
+                        border: const OutlineInputBorder(),
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final role in Role.values)
+                            if (_wowClass.possibleRoles.contains(role))
+                              FilterChip(
+                                label: Text(role.label),
+                                selected: _roles.contains(role),
+                                onSelected: (selected) {
+                                  setState(() => selected
+                                      ? _roles.add(role)
+                                      : _roles.remove(role));
+                                  field.didChange(_roles);
+                                },
+                              ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                SwitchListTile(
-                  title: const Text('Main character'),
-                  subtitle: const Text('Turn off for alts'),
-                  value: _isMain,
-                  onChanged: (value) => setState(() => _isMain = value),
-                ),
-                const SizedBox(height: 24),
-                FilledButton.icon(
-                  onPressed: _save,
-                  icon: const Icon(Icons.save),
-                  label: Text(_isEditing ? 'Save changes' : 'Add to roster'),
-                ),
-              ],
+                  SwitchListTile(
+                    title: const Text('Main character'),
+                    subtitle: const Text('Turn off for alts'),
+                    value: _isMain,
+                    onChanged: (value) => setState(() => _isMain = value),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: _save,
+                    icon: const Icon(Icons.save),
+                    label: Text(_isEditing ? 'Save changes' : 'Add to roster'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

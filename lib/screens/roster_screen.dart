@@ -73,6 +73,7 @@ class _RosterScreenState extends State<RosterScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Guild Roster (${roster.characters.length})')),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'roster-fab',
         onPressed: () => _openForm(),
         icon: const Icon(Icons.person_add),
         label: const Text('Add character'),
@@ -114,7 +115,9 @@ class _RosterScreenState extends State<RosterScreen> {
             ),
           ),
           Expanded(
-            child: visible.isEmpty
+            child: roster.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : visible.isEmpty
                 ? const Center(child: Text('No characters match.'))
                 : ListView.builder(
                     // Bottom padding so the FAB never covers the last row.

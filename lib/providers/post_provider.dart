@@ -1,19 +1,68 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import '../data/guild_repository.dart';
 import '../models/dungeon_post.dart';
 import '../models/role.dart';
 
 /// Holds dungeon posts and handles sign-ups.
+///
+/// The in-memory list is the source of truth for the UI, so screens update
+/// instantly. Each change is then written to the database in the background
+/// (when a repository is attached).
 class PostProvider extends ChangeNotifier {
-  PostProvider([List<DungeonPost>? initial]) : _posts = [...?initial];
+  /// In-memory only: used by tests and as a fallback if the database fails.
+  PostProvider([List<DungeonPost>? initial])
+      : _posts = [...?initial],
+        _repository = null,
+        _isLoading = false;
+
+  /// Backed by SQLite. Call [load] once after creating it.
+  PostProvider.persistent(GuildRepository repository)
+      : _posts = [],
+        _repository = repository,
+        _isLoading = true;
 
   final List<DungeonPost> _posts;
+  final GuildRepository? _repository;
+  bool _isLoading;
+
+  bool get isLoading => _isLoading;
+
+  /// Reads all posts (with sign-ups) from the database.
+  Future<void> load() async {
+    final repository = _repository;
+    if (repository == null) return;
+    try {
+      _posts
+        ..clear()
+        ..addAll(await repository.loadPosts());
+    } catch (e) {
+      debugPrint('Could not load posts: $e');
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Runs a database write without making the UI wait for it.
+  void _persist(Future<void> Function(GuildRepository repository) write) {
+    final repository = _repository;
+    if (repository == null) return;
+    unawaited(write(repository).catchError(
+      (Object e) => debugPrint('Could not save post: $e'),
+    ));
+  }
 
   /// Open posts, soonest first.
   List<DungeonPost> get upcoming => _posts
       .where((p) => p.status == PostStatus.open)
       .toList()
     ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+
+  /// Simple unique id for new posts.
+  static String newId() => 'p${DateTime.now().microsecondsSinceEpoch}';
 
   DungeonPost? byId(String id) {
     for (final post in _posts) {
@@ -27,6 +76,22 @@ class PostProvider extends ChangeNotifier {
     if (index == -1) return;
     _posts[index] = updated;
     notifyListeners();
+    _persist((repository) => repository.updatePost(updated));
+  }
+
+  void add(DungeonPost post) {
+    _posts.add(post);
+    notifyListeners();
+    _persist((repository) => repository.insertPost(post));
+  }
+
+  void update(DungeonPost post) => _replace(post);
+
+  /// Marks a run completed or cancelled; it then leaves the board.
+  void setStatus(String postId, PostStatus status) {
+    final post = byId(postId);
+    if (post == null) return;
+    _replace(post.copyWith(status: status));
   }
 
   /// Adds [characterId] to the party as [role].
@@ -56,12 +121,18 @@ class PostProvider extends ChangeNotifier {
   void removeCharacterEverywhere(String characterId) {
     for (var i = 0; i < _posts.length; i++) {
       final post = _posts[i];
+      DungeonPost? changed;
       if (post.organizerId == characterId) {
-        _posts[i] = post.copyWith(status: PostStatus.cancelled);
+        changed = post.copyWith(status: PostStatus.cancelled);
       } else if (post.hasMember(characterId)) {
-        _posts[i] = post.copyWith(
+        changed = post.copyWith(
           signUps: {...post.signUps}..remove(characterId),
         );
+      }
+      if (changed != null) {
+        _posts[i] = changed;
+        final toSave = changed;
+        _persist((repository) => repository.updatePost(toSave));
       }
     }
     notifyListeners();

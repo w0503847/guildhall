@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../logic/suggest_members.dart';
+import '../models/dungeon_post.dart';
 import '../providers/dungeon_provider.dart';
 import '../providers/post_provider.dart';
 import '../providers/roster_provider.dart';
@@ -9,6 +10,7 @@ import '../utils/formatters.dart';
 import '../widgets/party_slots.dart';
 import '../widgets/section_header.dart';
 import '../widgets/suggestion_tile.dart';
+import 'post_form_screen.dart';
 
 /// Full view of one post: details, party slots and suggested members.
 ///
@@ -23,6 +25,45 @@ class PostDetailScreen extends StatelessWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Marks the run completed or cancelled (cancelling asks first), then
+  /// returns to the board, since the run no longer appears there.
+  Future<void> _changeStatus(
+      BuildContext context, DungeonPost post, PostStatus status) async {
+    // Grab these before any await so we don't use a stale context.
+    final posts = context.read<PostProvider>();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (status == PostStatus.cancelled) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Cancel this run?'),
+          content: const Text('It will be removed from the board.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep it'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Cancel run'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+
+    posts.setStatus(post.id, status);
+    navigator.pop();
+    messenger.showSnackBar(SnackBar(
+      content: Text(status == PostStatus.completed
+          ? 'Run marked as completed'
+          : 'Run cancelled'),
+    ));
   }
 
   @override
@@ -44,7 +85,34 @@ class PostDetailScreen extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text(dungeon?.name ?? 'Dungeon run')),
+      appBar: AppBar(
+        title: Text(dungeon?.name ?? 'Dungeon run'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.edit),
+            tooltip: 'Edit run',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => PostFormScreen(existing: post),
+              ),
+            ),
+          ),
+          PopupMenuButton<PostStatus>(
+            tooltip: 'More',
+            onSelected: (status) => _changeStatus(context, post, status),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: PostStatus.completed,
+                child: Text('Mark completed'),
+              ),
+              PopupMenuItem(
+                value: PostStatus.cancelled,
+                child: Text('Cancel run'),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: Center(
         // Keeps the content readable on wide tablet screens.
         child: ConstrainedBox(
