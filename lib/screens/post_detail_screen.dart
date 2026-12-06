@@ -17,9 +17,22 @@ import 'post_form_screen.dart';
 /// Takes a post id rather than a post object, and looks the post up with
 /// context.watch, so the screen rebuilds whenever someone joins or leaves.
 class PostDetailScreen extends StatelessWidget {
-  const PostDetailScreen({super.key, required this.postId});
+  const PostDetailScreen({
+    super.key,
+    required this.postId,
+    this.embedded = false,
+    this.onClosed,
+  });
 
   final String postId;
+
+  /// True when shown as the right-hand pane of the Board on wide screens,
+  /// rather than as its own screen.
+  final bool embedded;
+
+  /// Called instead of leaving the screen after a run is completed or
+  /// cancelled. Used in embedded mode, where there's no screen to pop.
+  final VoidCallback? onClosed;
 
   void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
@@ -58,7 +71,12 @@ class PostDetailScreen extends StatelessWidget {
     }
 
     posts.setStatus(post.id, status);
-    navigator.pop();
+    final closed = onClosed;
+    if (closed != null) {
+      closed();
+    } else {
+      navigator.pop();
+    }
     messenger.showSnackBar(SnackBar(
       content: Text(status == PostStatus.completed
           ? 'Run marked as completed'
@@ -86,6 +104,8 @@ class PostDetailScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        // In the side pane there's nothing to go back to.
+        automaticallyImplyLeading: !embedded,
         title: Text(dungeon?.name ?? 'Dungeon run'),
         actions: [
           IconButton(

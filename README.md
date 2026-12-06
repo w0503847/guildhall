@@ -4,19 +4,21 @@ A Flutter app for World of Warcraft: Forever guilds to plan 5-player dungeon run
 
 Flutter Innovation Capstone · INFT3075 · Alex Knapp
 
-## Status: Week 2 prototype
+## Features
 
 Working now:
 - Bottom navigation: **Board**, **Roster**, **Dungeons**
 - Board → **Post Detail**, with party slots, join/remove, and suggested members ranked by level and open role
 - Roster: search, filter by role, swipe to delete (with confirmation), tap to edit
-- **Add/Edit Character** form with validation (first and last name, each 2–12 letters, unique; level 1–60; at least one role)
+- **Add/Edit Character** form with validation (first and last name, each 2–12 letters, unique; level 1–60; at least one role). Only race and class combinations that exist in WoW: Forever can be picked (Alliance races plus Skyborne)
 - Dungeon list loaded from `assets/dungeons.json`, with the number of guild characters in range
 - **New/Edit Run** form: dungeon, organizer and their role, date and time pickers, gear wanted, notes. Validates required fields and future dates, and warns when the organizer is out of the dungeon's level range
 - Mark a run completed or cancel it from Post Detail
 - **Saved on the device** with SQLite (sqflite): the roster, runs and sign-ups survive closing the app. The first launch fills the database with sample data.
 
-Still planned: a two-pane tablet layout and more tests.
+- **Tablet layout:** on screens at least 840dp wide (a tablet in landscape, or a wide desktop window), the Board shows the run list and the selected run's details side by side
+
+Still planned: a test log with screenshots on the phone and tablet emulators.
 
 ## How to run
 
@@ -28,7 +30,12 @@ Still planned: a two-pane tablet layout and more tests.
    ```
 3. Run the tests with `flutter test`.
 
-Tested on: Android phone emulator, Android tablet emulator (to be logged in Week 4).
+Tested on: Android phone emulator (Pixel 8) and Android tablet emulator (Pixel Tablet). It also runs as a Windows desktop app. Web works, but data isn't saved there because browsers have no SQLite.
+
+## Testing
+
+- **29 automated tests** (unit, widget and SQLite database tests): run `flutter test`. All pass.
+- **17 manual test cases** on the phone and tablet emulators, including invalid input, with screenshots: [Guildhall – Test Log (PDF)](Guildhall%20%E2%80%93%20Test%20Log.pdf). All pass on both devices.
 
 ## Project structure
 

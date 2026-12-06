@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+// Conditional import: the web build gets the stub, every other platform
+// gets the native version (which can use dart:ffi for desktop SQLite).
+import 'data/database_factory_stub.dart'
+    if (dart.library.ffi) 'data/database_factory_native.dart';
 import 'data/guild_repository.dart';
 import 'data/sample_data.dart';
 import 'models/dungeon.dart';
@@ -15,10 +19,10 @@ Future<void> main() async {
 
   GuildRepository? repository;
   try {
-    repository = await GuildRepository.open();
+    repository = await GuildRepository.open(factory: platformDatabaseFactory());
   } catch (e) {
-    // e.g. running on a platform sqflite doesn't support (web). The app
-    // still works with sample data; changes just aren't saved.
+    // e.g. running on web, which has no SQLite. The app still works with
+    // sample data; changes just aren't saved.
     debugPrint('Database unavailable, using in-memory data: $e');
   }
 

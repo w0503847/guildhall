@@ -65,4 +65,26 @@ void main() {
     expect(find.text('Choose who is organizing'), findsOneWidget);
     expect(find.text('Pick a date and a time'), findsOneWidget);
   });
+
+  testWidgets('tablet landscape shows the run list and details side by side',
+      (tester) async {
+    // Pixel Tablet in landscape: 1280 x 800 logical pixels.
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await _startApp(tester);
+
+    // The first run opens in the right-hand pane without any tap:
+    // its name shows on the card and in the pane's app bar.
+    expect(find.text('The Deadmines'), findsNWidgets(2));
+    expect(find.textContaining('PARTY ('), findsOneWidget);
+
+    // Tapping another card swaps the pane instead of opening a new screen.
+    await tester.tap(find.text('Wailing Caverns'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wailing Caverns'), findsNWidgets(2));
+    expect(find.text('The Deadmines'), findsOneWidget);
+    expect(find.text('Dungeon Board'), findsOneWidget);
+  });
 }

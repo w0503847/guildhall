@@ -13,6 +13,7 @@ class PostCard extends StatelessWidget {
     required this.dungeon,
     required this.organizer,
     this.onTap,
+    this.selected = false,
   });
 
   final DungeonPost post;
@@ -22,6 +23,9 @@ class PostCard extends StatelessWidget {
   final Character? organizer;
   final VoidCallback? onTap;
 
+  /// Highlights the card shown in the Board's detail pane on wide screens.
+  final bool selected;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -29,6 +33,7 @@ class PostCard extends StatelessWidget {
         post.isFull ? theme.colorScheme.primary : theme.colorScheme.tertiary;
 
     return Card(
+      color: selected ? theme.colorScheme.secondaryContainer : null,
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         title: Text(dungeon?.name ?? 'Loading…', style: theme.textTheme.titleMedium),
@@ -49,6 +54,7 @@ class PostCard extends StatelessWidget {
                 style: theme.textTheme.labelSmall?.copyWith(color: needsColor)),
           ],
         ),
+        selected: selected,
         onTap: onTap,
       ),
     );

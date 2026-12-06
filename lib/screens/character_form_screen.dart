@@ -22,8 +22,8 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _levelController;
-  late WowClass _wowClass;
   late Race _race;
+  WowClass? _wowClass; // null until a class valid for the race is picked
   late Set<Role> _roles;
   late bool _isMain;
 
@@ -45,8 +45,8 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
     _nameController = TextEditingController(text: existing?.name ?? '');
     _levelController =
         TextEditingController(text: existing?.level.toString() ?? '');
-    _wowClass = existing?.wowClass ?? WowClass.warrior;
     _race = existing?.race ?? Race.human;
+    _wowClass = existing?.wowClass ?? WowClass.warrior;
     _roles = {...?existing?.roles};
     _isMain = existing?.isMain ?? true;
   }
@@ -94,7 +94,7 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
     final character = Character(
       id: widget.existing?.id ?? RosterProvider.newId(),
       name: _formatName(_nameController.text),
-      wowClass: _wowClass,
+      wowClass: _wowClass!,
       race: _race,
       roles: {..._roles},
       level: int.parse(_levelController.text.trim()),
@@ -159,27 +159,8 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
                     validator: _validateLevel,
                   ),
                   gap,
-                  DropdownButtonFormField<WowClass>(
-                    initialValue: _wowClass,
-                    decoration: const InputDecoration(
-                      labelText: 'Class',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final c in WowClass.values)
-                        DropdownMenuItem(value: c, child: Text(c.label)),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() {
-                        _wowClass = value;
-                        // Drop roles the new class can't play.
-                        _roles.removeWhere(
-                            (r) => !value.possibleRoles.contains(r));
-                      });
-                    },
-                  ),
-                  gap,
+                  // Race comes first, as in the game's character creation:
+                  // it decides which classes are allowed.
                   DropdownButtonFormField<Race>(
                     initialValue: _race,
                     decoration: const InputDecoration(
@@ -191,7 +172,55 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
                         DropdownMenuItem(value: r, child: Text(r.label)),
                     ],
                     onChanged: (value) {
-                      if (value != null) setState(() => _race = value);
+                      if (value == null) return;
+                      setState(() {
+                        _race = value;
+                        // e.g. Dwarf Shaman -> Human: Shaman isn't allowed,
+                        // so the class (and its roles) must be picked again.
+                        final current = _wowClass;
+                        if (current != null && !value.canBe(current)) {
+                          _wowClass = null;
+                          _roles.clear();
+                        }
+                      });
+                    },
+                  ),
+                  gap,
+                  DropdownButtonFormField<WowClass>(
+                    // A new key when the race changes rebuilds the field, so
+                    // a cleared class shows as empty.
+                    key: ValueKey('class-${_race.name}'),
+                    // Guard: a saved character from before these rules
+                    // might hold a combo that's no longer in the list.
+                    initialValue:
+                        (_wowClass != null && _race.canBe(_wowClass!))
+                            ? _wowClass
+                            : null,
+                    decoration: InputDecoration(
+                      labelText: 'Class',
+                      helperText: 'Classes a ${_race.label} can be',
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final c in WowClass.values)
+                        if (_race.canBe(c))
+                          DropdownMenuItem(value: c, child: Text(c.label)),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _wowClass = value;
+                        // Drop roles the new class can't play.
+                        _roles.removeWhere(
+                            (r) => !value.possibleRoles.contains(r));
+                      });
+                    },
+                    validator: (value) {
+                      if (value == null) return 'Pick a class';
+                      if (!_race.canBe(value)) {
+                        return 'A ${_race.label} can’t be a ${value.label}';
+                      }
+                      return null;
                     },
                   ),
                   gap,
@@ -210,7 +239,7 @@ class _CharacterFormScreenState extends State<CharacterFormScreen> {
                         spacing: 8,
                         children: [
                           for (final role in Role.values)
-                            if (_wowClass.possibleRoles.contains(role))
+                            if (_wowClass?.possibleRoles.contains(role) ?? false)
                               FilterChip(
                                 label: Text(role.label),
                                 selected: _roles.contains(role),
